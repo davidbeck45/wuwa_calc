@@ -229,7 +229,7 @@ export function equippedGear(member: Member, combo: Combo, erRolls = 1): [string
   ...(r.inherent2 ? [["Inherent", r.inherent2] as [string, Gear]] : []),
   ["Weapon", combo.weapon], ["Mainslot", combo.echo.mainslot],
   ...combo.echo.sets.map((g, i): [string, Gear] => [i === 0 ? "Sonata" : "", g]),
-  ...l.echoes.worn(combo.echo, combo.mainstat, l.spread(combo.highSubs, erRolls))
+  ...l.echoes.worn(combo.echo, combo.mainstat, l.spread(combo.highSubs, erRolls, combo.mySubs))
     .map((g): [string, Gear] => ["Echo", g])];
 }
 /** Dmg Bonus scope buckets for the menu stats — each keeps only its biggest line. */
@@ -248,7 +248,7 @@ const OTHER_SCOPES = [
 export function menuStatRows(member: Member, combo: Combo, erRolls: number): { label: string; value: string; }[] {
   const l = member.loadout;
   const pieces = l.pieces(combo.weapon, combo.echo, combo.mainstat, combo.sequence, combo.matrix !== null,
-    combo.highSubs, erRolls);
+    combo.highSubs, erRolls, combo.mySubs);
   const entries = menuStats(pieces);
   const totals = new Map<number, number>();
   for (const e of entries) totals.set(e.stat, (totals.get(e.stat) ?? 0) + e.value);
@@ -283,7 +283,8 @@ export function menuStatRows(member: Member, combo: Combo, erRolls: number): { l
   return rows;
 }
 
-export const subsLabel = (combo: Combo): string => (combo.highSubs ? "High Invest" : "ChemX32");
+export const subsLabel = (combo: Combo): string =>
+  (combo.mySubs ? "My build" : combo.highSubs ? "High Invest" : "ChemX32");
 /**
  * The display-only buffs a spread carries — one per substat roll, one per main-stat echo (see
  * echoes/substats.ts and echoes/mainstats.ts) — as panel rows, one per stat each declares.
