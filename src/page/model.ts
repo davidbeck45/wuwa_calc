@@ -9,11 +9,11 @@ import { baseSequence } from "../engine/def/gear.js";
 import type { Weapon } from "../engine/def/resonator.js";
 import { buildReport } from "./report.js";
 import type { Report } from "./report.js";
-import { member, comboOf, eligibleWeapons, shownRanks, sequenceLevels, grantToOne, scopedKey, axisUsed, weaponBase, echoLabel, echoPicks, defaultFilters, bestKey, axisOpen, filterSignature, loadoutName, compares, costBuild, costRefine, grantHolders, isSignature, standardWeapon, rankValue, rankShown, accountOf } from "../solve/solver.js";
+import { member, comboOf, eligibleWeapons, shownRanks, sequenceLevels, grantToOne, scopedKey, axisUsed, weaponBase, echoLabel, echoPicks, defaultFilters, bestKey, axisOpen, filterSignature, loadoutName, compares, costBuild, costRefine, grantHolders, isSignature, standardWeapon, rankValue, rankShown, accountOf, costTag as accountTag } from "../solve/solver.js";
 import type { Member, Combo, Pick, Filters, Solved, Axis, TeamCost, ScopedCompare } from "../solve/solver.js";
 import { runTeamTraced, runFromScore, erRollsFor } from "../solve/teamrun.js";
 import type { TeamRun } from "../solve/teamrun.js";
-import { teamKey, ALL_TEAMS, PRIMARY_TEAM } from "../resonators/teams.js";
+import { teamKey, ALL_TEAMS, PRIMARY_TEAM, SUPPORT_GROUP } from "../resonators/teams.js";
 
 /* ------------------------------------------------------------------------------------ teams */
 
@@ -375,6 +375,28 @@ function tagsHold(row: TeamRow): boolean {
 export let ownedOnly = true;
 export function setOwnedOnly(v: boolean): void { ownedOnly = v; }
 
+/** Wuthering Tools+: the teams that stand for their group under `mine` with "teams I can field" on — per support
+ *  group (teams.ts `SUPPORT_GROUP`), the ones the teams list names outright (`PRIMARY_TEAM`) whose members the
+ *  account all owns, else the first of the group it owns every member of, so a line whose own support the player
+ *  lacks still stands, through a support they have. Recomputed when the account changes (its key is a hash of
+ *  what it owns). */
+let fieldableFor = "";
+let fieldable = new Set<string>();
+export function fieldablePrimaries(): Set<string> {
+  const tag = accountTag("mine");
+  if (tag === fieldableFor) return fieldable;
+  const named = new Map<string, string[]>(), first = new Map<string, string>();
+  ALL_TEAMS.forEach((_, i) => {
+    const key = teamKey(i), group = SUPPORT_GROUP[i]!;
+    if (!TEAMS[key]!.every((m) => accountOf(m)?.owned)) return;
+    if (PRIMARY_TEAM[i]) named.set(group, [...(named.get(group) ?? []), key]);
+    if (!first.has(group)) first.set(group, key);
+  });
+  fieldable = new Set([...first].flatMap(([group, key]) => named.get(group) ?? [key]));
+  fieldableFor = tag;
+  return fieldable;
+}
+
 /**
  * Which teams the include pool opens. Every tag names its resonator in one role (`roleOf`): `mdps`
  * where it reads "(main)", else `support` or `subdps` by name. The pool is read role by role: for each
@@ -384,12 +406,14 @@ export function setOwnedOnly(v: boolean): void { ownedOnly = v; }
  * team he plays subdps on. A hidden tag strikes out only the builds and role it names.
  */
 export function teamWanted(key: string, members: Member[]): boolean {
-  if (filters.cost === "mine" && ownedOnly && members.some((m) => !accountOf(m)?.owned)) return false;
+  const mineOwned = filters.cost === "mine" && ownedOnly;
+  if (mineOwned && members.some((m) => !accountOf(m)?.owned)) return false;
   // the bench behind one pairing: its mdps and subdps both named, and every support who can stand
   // in beside them is solved. Short of that only the team the list names is, so the supports
   // `orSupport()` adds cost nothing to leave out — except when a support is named themselves, which
   // asks about them rather than about the pairing, and every team they stand in on has to answer for them
-  if (!PRIMARY_TEAMS.has(key) && !members.some((m) => roleOf(m) === "support" && included(memberBare(m))) &&
+  if (!(mineOwned ? fieldablePrimaries() : PRIMARY_TEAMS).has(key)
+    && !members.some((m) => roleOf(m) === "support" && included(memberBare(m))) &&
     !members.every((m) => roleOf(m) === "support" || included(memberBare(m)))) return false;
   // a tag strikes out a team only where it rules out every build that member can run there: both
   // their cost builds hidden with nothing compared, or no include of theirs at a level they reach

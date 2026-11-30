@@ -457,6 +457,13 @@ if (UNPLAYABLE_TEAMS.length) {
  *  own `teamWanted()`). */
 export const PRIMARY_TEAM: boolean[] = ALL_TEAMS.map((team) => team.shown);
 
+/** Wuthering Tools+: per team, the support group it stands in — the line of `TEAMS` that named it and the team
+ *  besides its interchangeable supports (`INTERCHANGEABLE`). Teams sharing one are the one line on the table, its
+ *  `orSupport()` benches behind the supports written in it; the `mine` cost stands a group for a team the player
+ *  can field (page/model.ts `fieldablePrimaries`). */
+export const SUPPORT_GROUP: string[] = ALL_TEAMS.map((team) =>
+  `${team.from}|${team.loadouts.map((l) => (INTERCHANGEABLE.has(l) ? "*" : String(idOf(l)))).join(".")}`);
+
 /** A team's key: its slot in `ALL_TEAMS`. No dash — a row key is this plus per-member combo keys. */
 export const teamKey = (index: number): string => `t${index}`;
 
