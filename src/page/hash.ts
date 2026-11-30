@@ -128,7 +128,7 @@ function optimalGear(teamKey: string, picks: Pick[], f: Filters = filters): Pick
     : f)));
   const same = (a: Pick, b: Pick): boolean => a.weapon === b.weapon && a.refine === b.refine &&
     a.sequence === b.sequence
-    && a.highSubs === b.highSubs && a.matrix === b.matrix;
+    && a.highSubs === b.highSubs && !!a.mySubs === !!b.mySubs && a.matrix === b.matrix;
   return solved?.rows.find((row) => row.every((p, i) => same(p, picks[i]!))) ?? null;
 }
 /** `f` with every Matrix on, where it hasn't already. */
@@ -147,7 +147,8 @@ const TEAM_BY_LOADOUTS = new Map(ALL_TEAMS.map((t, i): [string, string] => [t.lo
 export function teamTag(key: string, full = false): string {
   const team = teamAt(key.split("-")[0] ?? "");
   const picks = picksOfKey(key);
-  if (!team || !picks || picks.length !== team.loadouts.length) return key;
+  // a team code has no place for a "My build" spread (a player's own, Wuthering Tools+): written out plain
+  if (!team || !picks || picks.length !== team.loadouts.length || picks.some((p) => p.mySubs)) return key;
   const optimal = full ? null : optimalGear(key.split("-")[0]!, picks);
   try {
     return teamCode(team.loadouts.map((l, i) => {
