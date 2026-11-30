@@ -50,7 +50,7 @@ export function loadoutTable(run: TeamRun, needs?: Map<string, Map<string, strin
   // nobody equips) apart from a piece's
   const equipped = new Set(builds.flatMap(({ member, combo, erRolls: n }) =>
     member.loadout.pieces(combo.weapon, combo.echo, combo.mainstat, combo.sequence, combo.matrix !== null,
-      combo.highSubs, n)
+      combo.highSubs, n, combo.mySubs)
       .flatMap((g) => (g instanceof Echo ? [g, ...g.sources] : [g]))));
 
   // the resonator herself, under her own name, with any chain level and mode: her kit's own
@@ -100,7 +100,7 @@ export function loadoutTable(run: TeamRun, needs?: Map<string, Map<string, strin
         pick(b.slot, "mainstats")))));
   rows.push(row("Substats", builds.map((b) => {
     const l = b.member.loadout;
-    const piece = l.spread(b.combo.highSubs, b.erRolls);
+    const piece = l.spread(b.combo.highSubs, b.erRolls, b.combo.mySubs);
     const rolls = substatRollBuffs(piece);
     const lit = litStats(l.resonator.maxEnergy);
     return spreadCell(piece, b.member.name, declaredRows(rolls, b.member.name, true, lit),
