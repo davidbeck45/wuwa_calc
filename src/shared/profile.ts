@@ -35,6 +35,9 @@ const ATTRIBUTES: ReadonlyArray<[ResAttribute, Attribute]> = [
 ];
 
 let profile: EnemyProfile | null = null;
+/** Bumped whenever the profile changes: teamrun.ts starts its ER needs over on it (team gear can carry ER). */
+let version = 0;
+export const profileVersion = (): number => version;
 let resGear: Gear | null = null;
 const RES_GEARS = new Map<string, Gear>();
 
@@ -54,6 +57,7 @@ function resistanceGear(res: Partial<Record<ResAttribute, number>>): Gear | null
 }
 
 export function setEnemyProfile(next: EnemyProfile | null): void {
+  if (next !== profile) version++;
   profile = next;
   resGear = next?.res ? resistanceGear(next.res) : null;
   setEnemyLevel(next?.level ?? null);
