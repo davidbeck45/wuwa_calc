@@ -15,6 +15,11 @@ import { teamAt, ALL_TEAMS } from "../resonators/teams.js";
 import { critLineOf, Mainstat } from "../echoes/mainstats.js";
 import type { MainstatBuild } from "../echoes/mainstats.js";
 import type { Spread } from "../echoes/substats.js";
+import { accountOf, costTag, normWeapon, subsMode } from "./account.js";
+import type { SubsMode } from "./account.js";
+// Wuthering Tools+: the account and spread-mode names live in account.ts (this file's line budget), read from here
+export { setAccountState, hasAccountState, accountOf, costTag, normWeapon, SUBS_MODES, subsMode } from "./account.js";
+export type { AccountEntry, SubsMode } from "./account.js";
 
 export interface Member {
   name: string;
@@ -52,9 +57,12 @@ export const AXES: Axis[] = ["weapons", "echoes", "mainstats", "sequences", "ref
  *  name is the chain level and weapon rank on top of that — one main DPS's alone where the name
  *  carries `mdps` (never a support's, however much the team would gain), everyone's where it
  *  doesn't; a trailing `_sNrN` is what everyone else gets (S0R1 without one). Rovers and 4* are
- *  S6 on standard/4* weapons throughout. */
+ *  S6 on standard/4* weapons throughout.
+ *  `mine` (Wuthering Tools+) runs every member at what one player's account holds — the chain
+ *  level, weapon and rank registered through `setAccountState()`; a resonator the account lacks
+ *  runs as `s0r1`. Never shipped (precompute.ts skips it): it is one player's, solved in-page. */
 export const TEAM_COSTS = ["s0r0", "s0r1mdps", "s0r1",
-  "s2r1mdps", "s3r1mdps", "s6r1mdps", "s6r1mdps_s2r1", "s6r5mdps", "s6r5"] as const;
+  "s2r1mdps", "s3r1mdps", "s6r1mdps", "s6r1mdps_s2r1", "s6r5mdps", "s6r5", "mine"] as const;
 export type TeamCost = typeof TEAM_COSTS[number];
 
 export interface Filters {
@@ -66,6 +74,8 @@ export interface Filters {
   /** Per axis, the resonators (by name) whose rows compare it; everyone else runs their best pick. */
   weapons: string[]; echoes: string[]; mainstats: string[]; substats: string[]; sequences: string[]; refines: string[];
   scoped: ScopedCompare[];
+  /** the spread shut Substats boxes run (see `SUBS_MODES`); absent on a filter set saved before it existed */
+  subs?: SubsMode;
 }
 
 /** An axis compared on one pick of a resonator's alone: `on` gates it, `value` is the pick as its
@@ -144,7 +154,7 @@ export function echoPicks(m: Member, members: Member[]): number[] {
 /** The page's opening state and what precompute.ts solves under — one definition so shipped keys match. */
 export const defaultFilters = (): Filters => ({
   matrix: [], cost: "s0r1", weapons: [], echoes: [], mainstats: [], substats: [], sequences: [], refines: [],
-    scoped: [],
+    scoped: [], subs: "standard",
 });
 
 export const axisOpen = (m: Member, filters: Filters, axis: Axis): boolean =>
@@ -156,8 +166,8 @@ export const matrixOn = (m: Member, filters: Filters): boolean =>
   m.loadout.resonator.matrix != null && filters.matrix.includes(m.loadout.resonator.name);
 
 export const filterSignature = (f: Filters): string =>
-  [[...f.matrix].sort().join("+"), f.cost, ...AXES.map((a) => [...f[a]].sort().join("+")), f.scoped.map(scopedKey)
-    .sort().join("+")].join(",");
+  [[...f.matrix].sort().join("+"), costTag(f.cost), ...AXES.map((a) => [...f[a]].sort().join("+")),
+    f.scoped.map(scopedKey).sort().join("+")].join(",") + (subsMode(f) === "standard" ? "" : `,${subsMode(f)}`);
 
 /** A solve's cache key: the team under everything that changes its row set — cost, and each
  *  member's Matrix bit, six axis bits and scoped compares. */
@@ -170,14 +180,17 @@ export const bestKey = (teamKey: string, members: Member[], filters: Filters): s
   // a registered "My build" spread adds a row to an open Substats compare, so it is part of the key
   const one = (m: Member): string =>
     (matrixOn(m, filters) ? "m" : "") + AXES.map((a) => (axisOpen(m, filters, a) ? "1" : "0")).join("")
-    + (m.loadout.mySubstat && axisOpen(m, filters, "substats") ? `u${m.loadout.mySubstatKey}` : "") + scoped(m);
-  return `${teamKey}|${filters.cost}|${members.map(one).join(",")}`;
+    + (m.loadout.mySubstat && (axisOpen(m, filters, "substats") || subsMode(filters) === "mine")
+      ? `u${m.loadout.mySubstatKey}` : "") + scoped(m);
+  // a spread mode changes every row's substats, never the build: a fourth segment, absent on the default
+  return `${teamKey}|${costTag(filters.cost)}|${members.map(one).join(",")}`
+    + `${subsMode(filters) === "standard" ? "" : `|${subsMode(filters)}`}`;
 };
 
 /** The best build's key: only what the *search* reads (weapons compared, each member's Matrix,
  *  cost) — every other axis changes which rows open, never which build wins. */
 export const picksKey = (teamKey: string, members: Member[], filters: Filters): string =>
-  `${teamKey}|${filters.cost}|`
+  `${teamKey}|${costTag(filters.cost)}|`
     + `${members.map((m) => (matrixOn(m, filters) ? "m" : "") + (axisOpen(m, filters, "weapons") ? "1" : "0"))
       .join("")}`;
 
@@ -247,7 +260,14 @@ export function setMySubstat(resonator: string, piece: Spread | null, key = ""):
  *  level, and the weapon rank as an index into a `Loadout.refinements` list. `holds` is whether
  *  this member is the one getting it — an `mdps` mode lifts exactly one, whichever the team gains
  *  most from (`optimizeTeam` hands it out the way it hands out the one signature). */
-const costGrant = (cost: TeamCost, holds: boolean): { sequence: number; refine: number } => {
+const costGrant = (cost: TeamCost, holds: boolean, m?: Member): { sequence: number; refine: number } => {
+  if (cost === "mine") {
+    // the player's own: their chain level, and their weapon's rank where they wear one (a resonator
+    // with no weapon set, or one the account lacks, reads as `s0r1`)
+    const a = m ? accountOf(m) : undefined;
+    return a?.owned ? { sequence: a.sequence, refine: a.weapon ? Math.max(0, a.refine - 1) : 0 }
+      : { sequence: 0, refine: 0 };
+  }
   const [, sequence, rank, mdps, rest = "0", restRank = "1"] = /^s(\d)r(\d)(mdps)?(?:_s(\d)r(\d))?$/.exec(cost)!;
   return mdps && !holds ? { sequence: +rest, refine: Math.max(0, +restRank - 1) } : { sequence: +sequence!,
     refine: Math.max(0, +rank! - 1) };
@@ -264,14 +284,14 @@ export function costLevel(m: Member, cost: TeamCost, holds: boolean): number | n
   const l = m.loadout;
   const max = l.sequences.length;
   if (!max) return l.minSequence ? null : 0;
-  const at = Math.min(Math.max(Math.min(baseSequence(l.resonator), max), costGrant(cost, holds).sequence), max);
+  const at = Math.min(Math.max(Math.min(baseSequence(l.resonator), max), costGrant(cost, holds, m).sequence), max);
   return at < l.minSequence ? null : at;
 }
 
 /** The rank index a lifted member runs `weapon` at: the cost's, capped by the ranks that weapon
  *  actually lists (a loadout may pin one rank rather than the whole five). */
 export const costRefine = (m: Member, weapon: number, cost: TeamCost, holds: boolean): number =>
-  Math.min(costGrant(cost, holds).refine, m.loadout.refinements[weapon]!.length - 1);
+  Math.min(costGrant(cost, holds, m).refine, m.loadout.refinements[weapon]!.length - 1);
 
 /** Ranks a row at `p` runs its weapon at: every listed rank while refines are compared there, else
  *  the build's own (the cost's rank, an open Sequences box's whole ladder included) and any shown
@@ -317,8 +337,28 @@ export const standardWeapon = (l: Loadout): number => Math.max(0,
 export function weaponOptions(m: Member, filters: Filters, sig: boolean): number[] {
   const l = m.loadout;
   if (axisOpen(m, filters, "weapons")) return l.weapons.map((_, i) => i);
+  if (filters.cost === "mine") return [accountWeapon(m)];
   return [sig ? 0 : standardWeapon(l)];
 }
+
+/** `mine`: the weapon the player wears, where the loadout lists it. No weapon set, or a resonator
+ *  the account lacks, reads as `s0r1` (the signature at R1); a worn weapon the loadout never lists
+ *  runs the best standard — open the Weapons compare beside it to see what the listed ones do. */
+export function accountWeapon(m: Member): number {
+  const a = accountOf(m);
+  const l = m.loadout;
+  if (!a?.owned || !a.weapon) return 0;
+  const want = normWeapon(a.weapon);
+  const i = l.weapons.findIndex((w) => normWeapon(weaponBase(w)) === want);
+  return i >= 0 ? i : standardWeapon(l);
+}
+/** Whether a `mine` member runs a stand-in for the weapon the player actually wears. */
+export const weaponApproximated = (m: Member): boolean => {
+  const a = accountOf(m);
+  if (!a?.owned || !a.weapon) return false;
+  const want = normWeapon(a.weapon);
+  return !m.loadout.weapons.some((w) => normWeapon(weaponBase(w)) === want);
+};
 
 /** Whether every limited resonator wears their signature: `s0r0` gives nobody one and `s0r1mdps`
  *  hands out exactly one, so only those two search on standards. */
@@ -620,7 +660,7 @@ export function optimizeTeam(teamKey: string, members: Member[], filters: Filter
       for (const weapon of weaponOptions(m, filters, sigAllowed(i, holder, filters.cost))) {
         for (const echo of echoPicks(m, members)) {
           list.push(fitPick(m.loadout, { weapon, echo, mainstat: 0, sequence, refine: costRefine(m, weapon,
-            filters.cost, holds), matrix: matrixOn(m, filters), highSubs: false, mySubs: false }));
+            filters.cost, holds), matrix: matrixOn(m, filters), highSubs: false }));
         }
       }
       return list;
@@ -700,19 +740,25 @@ function cartesian<T>(lists: T[][]): T[][] {
 function buildsOf(m: Member, members: Member[], home: Pick, f: Filters, sig: boolean): Pick[] {
   const l = m.loadout;
   const weapons = axisOpen(m, f, "weapons") ? weaponOptions(m, f, sig) : [home.weapon];
+  const mode = subsMode(f);
   // an open Substats compare runs the standard spread, the high-investment one, and the player's own
   // when one was registered (the "My build" row)
-  const subs: { highSubs: boolean; mySubs: boolean }[] = axisOpen(m, f, "substats")
-    ? [{ highSubs: false, mySubs: false }, { highSubs: true, mySubs: false },
-      ...(l.mySubstat ? [{ highSubs: false, mySubs: true }] : [])]
-    : [{ highSubs: home.highSubs, mySubs: !!home.mySubs }];
+  // (`mySubs` is written only where true: a shipped solve's picks have to pack and unpack to the same text)
+  const subs: { highSubs: boolean; mySubs?: true }[] = axisOpen(m, f, "substats")
+    ? [{ highSubs: false }, { highSubs: true }, ...(l.mySubstat ? [{ highSubs: false, mySubs: true as const }] : [])]
+    // a shut box runs the spread mode: High Invest for everyone, the player's own build where one is
+    // registered (ChemX32 where none is), or the build's own pick
+    : mode === "high" ? [{ highSubs: true }]
+      : mode === "mine" && l.mySubstat ? [{ highSubs: false, mySubs: true }]
+        : [home.mySubs ? { highSubs: home.highSubs, mySubs: true } : { highSubs: home.highSubs }];
+  const { mySubs: _own, ...base } = home;
   // a shut box runs the level the build settled on — a `mdps` cost lifted one member and the search
   // is where that answer lives, so it is read back off the picks rather than derived again
   const sequences = axisOpen(m, f, "sequences") ? sequenceLevels(m, f) : [home.sequence];
   const picks: Pick[] = [];
   // the rank rides with the weapon: a pinned one-rank entry has no index for a higher rank
   for (const weapon of [...weapons, ...shownWeapons(m, f, weapons)]) for (const sequence of sequences) {
-    const at = { ...home, weapon, sequence, refine: Math.min(home.refine, l.refinements[weapon]!.length - 1) };
+    const at = { ...base, weapon, sequence, refine: Math.min(home.refine, l.refinements[weapon]!.length - 1) };
     const echoes = compares(m, f, "echoes", gateOf(l, at)) ? echoPicks(m, members) : [home.echo];
     for (const refine of refineLevels(m, f, at,
         weapons.includes(weapon))) for (const echo of echoes) for (const spread of subs) {
@@ -721,7 +767,7 @@ function buildsOf(m: Member, members: Member[], home: Pick, f: Filters, sig: boo
   }
   // a shown entry at a level the rows don't otherwise run ("Show S3") adds just that weapon and rank there
   if (!axisOpen(m, f, "sequences")) for (const [weapon, refine, sequence] of shownExtraLevels(m, f, home.sequence)) {
-    const at = { ...home, weapon, sequence, refine };
+    const at = { ...base, weapon, sequence, refine };
     const echoes = compares(m, f, "echoes", gateOf(l, at)) ? echoPicks(m, members) : [home.echo];
     for (const echo of echoes) for (const spread of subs) picks.push(fitPick(l, { ...at, echo, ...spread }));
   }
