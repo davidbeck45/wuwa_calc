@@ -17,7 +17,7 @@ import type { FightError } from "../engine/play/fight.js";
 import type { ActionField } from "../engine/def/field.js";
 import { TUNE_BREAK_ENEMY, placeBreaks } from "../resonators/tunebreak.js";
 import { breakPlan } from "./breakplan.js";
-import { profileEnemyGear, profileTeamGear } from "../shared/profile.js";
+import { profileEnemyGear, profileTeamGear, profileVersion } from "../shared/profile.js";
 import { erRollValue } from "../echoes/substats.js";
 import type { Spread } from "../echoes/substats.js";
 import { Stat, Cast } from "../engine/def/stats.js";
@@ -407,7 +407,16 @@ const needKey = (teamKey: string, combo: Combo[]): string => `${teamKey}|${combo
 /** Per loadout and build, the least any team has measured it to need: the opening guess for a team
  *  not run yet. The least, since a guess too high costs a whole re-run and one too low only the part
  *  of a run up to the Liberation it can't fill. */
-const ER_PRIOR = new WeakMap<Loadout, Map<string, number>>();
+let ER_PRIOR = new WeakMap<Loadout, Map<string, number>>();
+
+/** Wuthering Tools+ (fork `plus`): an enemy profile's team gear can carry ER, a buff that moves every need above,
+ *  so a new profile starts them over (shared/profile.ts `profileVersion`); never while no profile is ever set. */
+let erProfile = 0;
+function erCachesFresh(): void {
+  if (profileVersion() === erProfile) return;
+  erProfile = profileVersion();
+  ER_LAST.clear(); ER_SEEN.clear(); ER_NEED_AT.clear(); ER_PRIOR = new WeakMap();
+}
 
 /** Per loadout, the constant ER a combo's own gear adds up to, by combo and then ER rolls — the same
  *  pieces recur across a team's combos, so this is read far more often than it is filled. */
@@ -417,6 +426,7 @@ const ER_HELD = new WeakMap<Loadout, Map<string, number[]>>();
  *  named and the first run of it measures what was really needed (`runTeam`), which both corrects
  *  that run and becomes the guess every combo after starts from. */
 export function erNeedFor(teamKey: string, members: Member[], combo: Combo[]): number[] {
+  erCachesFresh();
   const last = ER_LAST.get(teamKey), seen = ER_SEEN.get(teamKey);
   return members.map((m, i) => seen?.[i]?.get(combo[i]!.build) ?? last?.[i] ?? ER_PRIOR.get(m.loadout)
     ?.get(combo[i]!.build) ?? 0);
@@ -463,6 +473,7 @@ function erHeld(m: Member, c: Combo, rolls: number): number {
  *  any spread can pay — `shortOf` is what tests that, and the solver drops those combos rather
  *  than the team, since a sonata or mainslot carrying ER often covers what the rotation needs. */
 export function erRollsFor(teamKey: string, members: Member[], combo: Combo[]): number[] {
+  erCachesFresh();
   const need = ER_NEED_AT.get(needKey(teamKey, combo)) ?? erNeedFor(teamKey, members, combo);
   return members.map((m, i) => erRollsWanted(m, combo[i]!, need[i] ?? 0));
 }
@@ -569,6 +580,7 @@ const FIGHT_ROTATIONS = 4;
  *  out, `FIGHT_ROTATIONS`. */
 export function runTeam(teamKey: string, members: Member[], combo: Combo[], trace = false, variants: (Combo[] | null)[]
     | null = null, sections = FIGHT_ROTATIONS): TeamRun {
+  erCachesFresh();
   // a solo team only benches an opener: past it, its Outro hands back to someone who never left
   if (members.length < 2 && sections > 1)
     throw new Error(`${teamKey}: a team of one plays its opener alone, not ${sections} rotations`);
@@ -670,6 +682,7 @@ export function runTeam(teamKey: string, members: Member[], combo: Combo[], trac
  */
 export function deriveRun(teamKey: string, members: Member[], combo: Combo[], from: TeamRun,
     variants: (Combo[] | null)[] | null): TeamRun | null {
+  erCachesFresh();
   const b = from.base;
   if (!b || !b.measured) return null;
   // each member on `from`'s own pick (-1), else the variant it carried for this one
