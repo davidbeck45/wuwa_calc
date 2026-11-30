@@ -16,6 +16,7 @@ import { runRotations } from "../engine/play/fight.js";
 import type { FightError } from "../engine/play/fight.js";
 import type { ActionField } from "../engine/def/field.js";
 import { TUNE_BREAK_ENEMY } from "../resonators/tunebreak.js";
+import { profileEnemyGear, profileTeamGear } from "../shared/profile.js";
 import { erRollValue } from "../echoes/substats.js";
 import type { Spread } from "../echoes/substats.js";
 import { Stat, Cast } from "../engine/def/stats.js";
@@ -784,6 +785,7 @@ function runTeamInner(teamKey: string, members: Member[], combo: Combo[], trace:
       for (const g of m.loadout.pieces(c.weapon, c.echo, c.mainstat, c.sequence, c.matrix !== null, c.highSubs,
         erRolls[i], c.mySubs)) equip(g, 1);
       for (const g of extra[i] ?? []) equip(g, 1);
+      for (const g of profileTeamGear()) equip(g, 1);
     });
     state.slots[i]!.constEr = erHeld(m, c, erRolls[i]!);
     if (trace) {
@@ -811,7 +813,11 @@ function runTeamInner(teamKey: string, members: Member[], combo: Combo[], trace:
   });
   state.active = 0;
   // the enemy is equipped like a member: the Tune Break resonator fires the break itself (tunebreak.ts)
-  withTeam(state, () => equipEnemy(TUNE_BREAK_ENEMY));
+  withTeam(state, () => {
+    equipEnemy(TUNE_BREAK_ENEMY);
+    // Wuthering Tools+ (fork `plus`): a profiled enemy's own gear (shared/profile.ts) — none unless one is set
+    for (const g of profileEnemyGear()) equipEnemy(g);
+  });
 
   // one continuous fight, the opener first: `count` rotations, or as many as fit before the 2 minute cut
   const { sections, starts, end: frames, complete, blind } = runRotations(state,
