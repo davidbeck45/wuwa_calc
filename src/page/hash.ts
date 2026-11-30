@@ -1,8 +1,8 @@
 /** The URL hash: filters, pins and the open team, read and written. */
-import { AXES, scopedKey, weaponBase, bestKey, comboOf, rankShown } from "../solve/solver.js";
-import type { Pick, Axis, TeamCost, ScopedCompare, Filters } from "../solve/solver.js";
+import { AXES, scopedKey, weaponBase, bestKey, comboOf, rankShown, subsMode } from "../solve/solver.js";
+import type { Pick, Axis, TeamCost, ScopedCompare, Filters, SubsMode } from "../solve/solver.js";
 import { ALL_TEAMS, teamKey, teamAt } from "../resonators/teams.js";
-import { resonatorFilters, echoFilters, tagOwner, RESONATOR_NAME_BY_COMPACT, MATRIX_RESONATORS, filters, isTagShow, memberNamed, joinTag, weaponPart, syncTagShows, rankOfTag, rowFromKey, pinnedRows, bestPicks, TEAMS, picksOfKey, results } from "./model.js";
+import { resonatorFilters, echoFilters, tagOwner, RESONATOR_NAME_BY_COMPACT, MATRIX_RESONATORS, filters, isTagShow, memberNamed, joinTag, weaponPart, syncTagShows, rankOfTag, rowFromKey, pinnedRows, bestPicks, TEAMS, picksOfKey, results, ownedOnly, setOwnedOnly } from "./model.js";
 import type { ResonatorFilter } from "./model.js";
 import { readTeamCode, teamCode } from "./teamcode.js";
 import { teamMode, setTeamMode } from "./options.js";
@@ -18,10 +18,16 @@ const COMPARE_PARAM: Record<Axis, string> = { weapons: "cw", echoes: "ce", mains
   sequences: "cq", refines: "cr" };
 const SCOPED_PARAM = "c";
 const MDPS_PARAM = "m";
+/** `sb=h|m`: the spread every shut Substats box runs (solver.ts `SUBS_MODES`); absent = ChemX32. */
+const SUBS_PARAM = "sb";
+const SUBS_CODE: Record<SubsMode, string> = { standard: "", high: "h", mine: "m" };
 const COST_CODE: Record<TeamCost, string> = {
   s0r0: "r0", s0r1mdps: "r1m", s0r1: "r1",
   s2r1mdps: "s2m", s3r1mdps: "s3m", s6r1mdps: "s6m", s6r1mdps_s2r1: "s6ms2", s6r5mdps: "s6r5m", s6r5: "s6r5",
+  mine: "mine",
 };
+/** `own=0`: list teams with a resonator the account lacks too (`mine` only; see `teamWanted`). */
+const OWNED_PARAM = "own";
 /** Resonator tags by role and mode: the param names the role, so a tag carries no role of its own. */
 const TAG_PARAMS: [string, ResonatorFilter, boolean][] = [[MDPS_PARAM, "include", true], ["r", "include", false],
   ["xm", "exclude", true], ["xr", "exclude", false]];
@@ -53,6 +59,15 @@ export function applyHash(): boolean {
   const code = params.get("tc");
   const cost = (Object.keys(COST_CODE) as TeamCost[]).find((c) => COST_CODE[c] === code) ?? "s0r1";
   if (filters.cost !== cost) { filters.cost = cost; changed = true; }
+  {
+    const own = params.get(OWNED_PARAM) !== "0";
+    if (ownedOnly !== own) { setOwnedOnly(own); changed = true; }
+  }
+  {
+    const code = params.get(SUBS_PARAM) ?? "";
+    const subs = (Object.keys(SUBS_CODE) as SubsMode[]).find((m) => SUBS_CODE[m] === code) ?? "standard";
+    if (subsMode(filters) !== subs) { filters.subs = subs; changed = true; }
+  }
   for (const axis of AXES) {
     const next = (params.get(COMPARE_PARAM[axis]) ?? "").split(",").filter(Boolean)
       .map((n) => RESONATOR_NAME_BY_COMPACT.get(n) ?? n);
@@ -294,6 +309,8 @@ function hashOf(team: string | null): string {
   if (filters.matrix.length) parts.push("mx=true");
   if (teamMode === "dps") parts.push("dps=true");
   if (filters.cost !== "s0r1") parts.push(`tc=${COST_CODE[filters.cost]}`);
+  if (!ownedOnly) parts.push(`${OWNED_PARAM}=0`);
+  if (subsMode(filters) !== "standard") parts.push(`${SUBS_PARAM}=${SUBS_CODE[subsMode(filters)]}`);
   for (const axis of AXES) {
     if (filters[axis].length) parts.push(
       `${COMPARE_PARAM[axis]}=${filters[axis].map((n) => encodeURIComponent(n.replace(/ /g, ""))).join(",")}`);

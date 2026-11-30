@@ -9,7 +9,7 @@ import { baseSequence } from "../engine/def/gear.js";
 import type { Weapon } from "../engine/def/resonator.js";
 import { buildReport } from "./report.js";
 import type { Report } from "./report.js";
-import { member, comboOf, eligibleWeapons, shownRanks, sequenceLevels, grantToOne, scopedKey, axisUsed, weaponBase, echoLabel, echoPicks, defaultFilters, bestKey, axisOpen, filterSignature, loadoutName, compares, costBuild, costRefine, grantHolders, isSignature, standardWeapon, rankValue, rankShown } from "../solve/solver.js";
+import { member, comboOf, eligibleWeapons, shownRanks, sequenceLevels, grantToOne, scopedKey, axisUsed, weaponBase, echoLabel, echoPicks, defaultFilters, bestKey, axisOpen, filterSignature, loadoutName, compares, costBuild, costRefine, grantHolders, isSignature, standardWeapon, rankValue, rankShown, accountOf } from "../solve/solver.js";
 import type { Member, Combo, Pick, Filters, Solved, Axis, TeamCost, ScopedCompare } from "../solve/solver.js";
 import { runTeamTraced, runFromScore, erRollsFor } from "../solve/teamrun.js";
 import type { TeamRun } from "../solve/teamrun.js";
@@ -370,6 +370,11 @@ function tagsHold(row: TeamRow): boolean {
   return [...wanted].every(([at, tags]) => tags.some((tag) => tagHolds(tag, row.members[at]!, row.combo[at]!)));
 }
 
+/** Wuthering Tools+: under `mine`, whether a team with a resonator the player lacks is listed at
+ *  all (default: no — the table reads as "teams I can field"). Other costs ignore it. */
+export let ownedOnly = true;
+export function setOwnedOnly(v: boolean): void { ownedOnly = v; }
+
 /**
  * Which teams the include pool opens. Every tag names its resonator in one role (`roleOf`): `mdps`
  * where it reads "(main)", else `support` or `subdps` by name. The pool is read role by role: for each
@@ -379,6 +384,7 @@ function tagsHold(row: TeamRow): boolean {
  * team he plays subdps on. A hidden tag strikes out only the builds and role it names.
  */
 export function teamWanted(key: string, members: Member[]): boolean {
+  if (filters.cost === "mine" && ownedOnly && members.some((m) => !accountOf(m)?.owned)) return false;
   // the bench behind one pairing: its mdps and subdps both named, and every support who can stand
   // in beside them is solved. Short of that only the team the list names is, so the supports
   // `orSupport()` adds cost nothing to leave out — except when a support is named themselves, which

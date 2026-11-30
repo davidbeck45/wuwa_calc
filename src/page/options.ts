@@ -3,6 +3,7 @@
  * DPR/DPS state and which aside boxes are open — each page wires its own handlers (table.ts on the main page, value.ts
  * and tierlist.ts).
  */
+import { hasAccountState } from "../solve/solver.js";
 import type { TeamCost } from "../solve/solver.js";
 // the switches' knobs slide across redraws
 import "./tabs.js";
@@ -48,6 +49,11 @@ const COST_HELP = [
   "s6r5 mdps +s0r1 supports: the main DPS at S6R5, everyone else S0R1.",
   "s6r5 team: everyone S6R5.",
 ];
+/** The `mine` cost's own line, listed while an account is registered (Wuthering Tools+). */
+const MINE_HELP = "My account (Wuthering Tools+) - Every resonator at the sequence, weapon and refinement you have "
+  + "set up in the calculator. No weapon set reads as S0R1; 4-star resonators and Rover forms count as owned (S6, "
+  + "their usual weapon) unless you set them up; a limited resonator you have not set up runs as S0R1 and its teams "
+  + "are hidden unless Teams I can field is off.";
 
 const COST_LABEL: [TeamCost, string][] = [
   ["s0r0", "s0r0 team"], ["s0r1mdps", "s0r1 mdps +r0 supports"], ["s0r1", "s0r1 team"],
@@ -71,8 +77,9 @@ const setRow = (label: string, control: string): string =>
  *  `matrix` is given; Cost, the Team Cost select (`#cost`). Its name opens every explanation at once. */
 export function settingsBox(opts: { cost: TeamCost; open: boolean; mode?: boolean; matrix?: boolean }): string {
   const { cost, open, mode = false, matrix } = opts;
+  // his own cost lines are out of the box (`COST_HELP`); the fork's `mine` line stays while an account is registered
   const help = [...(mode ? MODE_HELP : []), ...(matrix === undefined ? [] : MATRIX_HELP), //...COST_HELP
-];
+    ...(hasAccountState() ? [MINE_HELP] : [])];
   return `<div class="tcopt settings${open ? " open" : ""}">`
     + `<div class="tcopt-head"><button type="button" class="tcopt-name" data-help="settings" `
         + `aria-expanded="${open}">SETTINGS<span class="arrow">›</span></button></div>`
@@ -81,7 +88,7 @@ export function settingsBox(opts: { cost: TeamCost; open: boolean; mode?: boolea
     + (matrix === undefined ? "" : setRow("Matrix",
       segment("matrix", "Matrix Buffs", [["on", "Enabled"], ["off", "Disabled"]], matrix ? "on" : "off")))
     + setRow("Cost", `<select id="cost" class="tcselect" aria-label="Cost">`
-      + COST_LABEL.map(([value,
+      + [...COST_LABEL, ...(hasAccountState() ? [["mine", "My account"] as [TeamCost, string]] : [])].map(([value,
         label]) => `<option value="${value}"${cost === value ? " selected" : ""}>${label}</option>`).join("")
       + `</select>`)
     + `</div>`

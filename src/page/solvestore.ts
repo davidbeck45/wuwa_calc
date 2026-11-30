@@ -41,9 +41,11 @@ export function discardRestoredSolves(): boolean {
 }
 /** The filter state a `bestKey()` was made under, read back off the key. */
 function filtersOfKey(key: string, members: Member[]): Filters {
-  const [, cost, bits] = key.split("|");
+  const [, cost, bits, subs] = key.split("|");
   const f = defaultFilters();
-  f.cost = cost as TeamCost;
+  // `mine.<account key>` carries the player's key (solver.ts costTag)
+  f.cost = (cost ?? "").split(".")[0] as TeamCost;
+  if (subs === "high" || subs === "mine") f.subs = subs;
   (bits ?? "").split(",").forEach((entry, i) => {
     const m = members[i];
     if (!m) return;
@@ -74,7 +76,9 @@ function picksFit(key: string, picks: Pick[]): boolean {
 /** Whether no pick sits above the chain level its key's cost can give that member (held grant or an
  *  S6-only build's floor): a pick carried over from a team now at another slot (a Rover's S6) does. */
 function levelsFit(key: string, picks: Pick[]): boolean {
-  const [slot, cost] = key.split("|");
+  const [slot, tag] = key.split("|");
+  // `mine.<account key>` is the `mine` cost (solver.ts costTag, Wuthering Tools+)
+  const cost = (tag ?? "").split(".")[0];
   const team = teamAt(slot!);
   return !!team && picks.every((p, i) => {
     const l = team.loadouts[i]!;
