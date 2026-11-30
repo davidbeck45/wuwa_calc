@@ -356,8 +356,10 @@ export function accountWeapon(m: Member): number {
 export const weaponApproximated = (m: Member): boolean => {
   const a = accountOf(m);
   if (!a?.owned || !a.weapon) return false;
-  const want = normWeapon(a.weapon);
-  return !m.loadout.weapons.some((w) => normWeapon(weaponBase(w)) === want);
+  const want = normWeapon(a.weapon), l = m.loadout;
+  const i = l.weapons.findIndex((w) => normWeapon(weaponBase(w)) === want);
+  // listed, but not at the player's rank (a pinned R5 entry run for an R1 weapon), is a stand-in too
+  return i < 0 || !l.refinements[i]![costRefine(m, i, "mine", true)]!.name.endsWith(` R${a.refine}`);
 };
 
 /** Whether every limited resonator wears their signature: `s0r0` gives nobody one and `s0r1mdps`
