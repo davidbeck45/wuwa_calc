@@ -1,7 +1,7 @@
 /** The solved-teams cache: shipped solves, the dev build's saved ones, and whether a stored solve still fits. */
 import { unpack } from "../solve/shipped.js";
 import type { PackedSave } from "../solve/shipped.js";
-import { defaultFilters, AXES, costLevel, member, axisOpen, eligibleWeapons, sequenceLevels, shownWeapons, refineLevels, shownExtraLevels, filterSignature, bestKey, picksKey } from "../solve/solver.js";
+import { defaultFilters, AXES, costLevel, member, axisOpen, eligibleWeapons, sequenceLevels, shownWeapons, refineLevels, shownExtraLevels, filterSignature, bestKey, picksKey, TEAM_COSTS } from "../solve/solver.js";
 import type { Pick, SolveSave, Member, Filters, TeamCost, ScopedCompare, Solved } from "../solve/solver.js";
 import { teamAt } from "../resonators/teams.js";
 import { TUNE_BREAK_ENEMY } from "../resonators/tunebreak.js";
@@ -80,6 +80,9 @@ function levelsFit(key: string, picks: Pick[]): boolean {
   // `mine.<account key>` is the `mine` cost (solver.ts costTag, Wuthering Tools+)
   const cost = (tag ?? "").split(".")[0];
   const team = teamAt(slot!);
+  // a cost this build doesn't know (renamed, or a fork's) is that key's to drop: costLevel would throw, and the
+  // throw would end the whole restore
+  if (!(TEAM_COSTS as readonly string[]).includes(cost!)) return false;
   return !!team && picks.every((p, i) => {
     const l = team.loadouts[i]!;
     return p.sequence <= Math.max(costLevel(member(l, team.mdps[i]!), cost as TeamCost, true) ?? 0, l.minSequence);
