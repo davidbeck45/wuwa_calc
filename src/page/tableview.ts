@@ -113,8 +113,10 @@ export function comparisonTable(rows: TeamRow[]): string {
   const gearKey = (c: Combo, axis: CmpAxis | null): string => {
     const [w, e, , seq, ref, ...rest] = c.key.split(".");
     const anyRank = axis === "weapons" || axis === "refines";
+    // the substat spread worn: the default, High Invest (`h`), or a player's own build (`uKEY`)
+    const subs = rest.find((s) => s === "h" || s.startsWith("u")) ?? "";
     return [axis === "weapons" ? "*" : w, axis === "echoes" ? "*" : e, "*", axis === "sequences" ? "*" : seq, anyRank
-      ? "*" : ref, rest.includes("m"), axis === "substats" || axis === null ? "*" : rest.includes("h")].join("|");
+      ? "*" : ref, rest.includes("m"), axis === "substats" || axis === null ? "*" : subs].join("|");
   };
   const twinKey = (run: TeamRun, pos: number, axis: CmpAxis): string =>
     `${run.teamKey}|${pos}|${axis}|${run.combo.map((c, k) => gearKey(c, k === pos ? axis : null)).join("-")}`;
@@ -269,7 +271,7 @@ export function comparisonTable(rows: TeamRow[]): string {
         if (ranked(run.members[pos]!) && t.combo.key.split(".")[4] !== "r0") continue;
       }
       if (axis === "refines" && t.combo.key.split(".")[4] !== "r0") continue;
-      if (axis === "substats" && t.combo.highSubs) continue;
+      if (axis === "substats" && (t.combo.highSubs || t.combo.mySubs)) continue;
       if (axis === "sequences" && (t.combo.sequence !== sequenceLevels(run.members[pos]!, filters)[0] ||
         (!ranked(run.members[pos]!) && t.combo.key.split(".")[4] !== "r0"))) continue;
       if (t.dpr > base) base = t.dpr;

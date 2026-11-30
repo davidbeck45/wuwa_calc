@@ -540,8 +540,9 @@ export function prospectiveRows(f: Filters = filters): number {
     .reduce((sum, [, members]) => sum + estimatedRowCount(members, f), pinnedRows.size);
 }
 
-/** One member's combo key (`comboOf()`): weapon.echo.mainstat.sN.rN, then .m and .h. */
-const COMBO_KEY = /^(\d+)\.(\d+)\.(\d+)\.s(\d+)\.r(\d+)(\.m)?(\.h)?$/;
+/** One member's combo key (`comboOf()`): weapon.echo.mainstat.sN.rN, then .m and .h, and .uKEY for
+ *  a "My build" row (Wuthering Tools+). */
+const COMBO_KEY = /^(\d+)\.(\d+)\.(\d+)\.s(\d+)\.r(\d+)(\.m)?(\.h)?(\.u[0-9a-z]*)?$/;
 
 /** A row key's picks, member by member — null where a combo key doesn't parse. */
 export function picksOfKey(key: string): Pick[] | null {
@@ -550,7 +551,7 @@ export function picksOfKey(key: string): Pick[] | null {
     const p = COMBO_KEY.exec(k);
     if (!p) return null;
     picks.push({ weapon: +p[1]!, echo: +p[2]!, mainstat: +p[3]!, sequence: +p[4]!, refine: +p[5]!, matrix: !!p[6],
-      highSubs: !!p[7] });
+      highSubs: !!p[7], mySubs: !!p[8] });
   }
   return picks;
 }
@@ -561,6 +562,7 @@ export function rowFromKey(key: string): TeamRow | null {
   const teamKey = key.split("-")[0];
   const members = teamKey ? TEAMS[teamKey] : undefined;
   const picks = picksOfKey(key);
+  const keys = key.split("-").slice(1);
   if (!teamKey || !members || !picks || picks.length !== members.length) return null;
   const combo: Combo[] = [];
   for (let i = 0; i < members.length; i++) {
@@ -569,6 +571,8 @@ export function rowFromKey(key: string): TeamRow | null {
     if (!l.refinements[pick.weapon]?.[pick.refine] || !echoPicks(members[i]!, members).includes(pick.echo) ||
       !l.mainstats[pick.mainstat] || !l.fits(pick.echo, pick.mainstat) || (pick.matrix && !l.resonator.matrix) ||
       pick.sequence < l.minSequence) return null;
+    // a "My build" row is only as current as the spread it was keyed on
+    if (pick.mySubs && (!l.mySubstat || !keys[i]!.endsWith(`.u${l.mySubstatKey}`))) return null;
     combo.push(comboOf(l, pick));
   }
   return { key, teamKey, members, combo };
