@@ -17,6 +17,7 @@ import type { MainstatBuild } from "../echoes/mainstats.js";
 import type { Spread } from "../echoes/substats.js";
 import { accountOf, costTag, normWeapon, subsMode } from "./account.js";
 import type { SubsMode } from "./account.js";
+import { profileVersion } from "../shared/profile.js"; // Wuthering Tools+: a new enemy profile empties useTeam's caches
 // Wuthering Tools+: the account and spread-mode names live in account.ts (this file's line budget), read from here
 export { setAccountState, hasAccountState, accountOf, costTag, normWeapon, SUBS_MODES, subsMode } from "./account.js";
 export type { AccountEntry, SubsMode } from "./account.js";
@@ -386,7 +387,7 @@ export function eligibleWeapons(m: Member, filters: Filters): number[] {
  *  is the same under every filter state, so the last team's are kept for its next solve (precompute
  *  solves each team's cost states back to back), without the fights they were read off. */
 let trialCache = new Map<string, TeamRun>();
-let cachedTeam: string | null = null;
+let cachedTeam: string | null = null, cachedProfile = profileVersion();
 /** Runs that carried every member's whole group of builds as variants, by group (`Combo.group`s): any
  *  other main stats or echo picks in it read off one of them (`deriveRun`) rather than fight again. */
 let bases = new Map<string, TeamRun[]>();
@@ -906,11 +907,12 @@ function rowPicks(
 
 /** Point the run caches at `teamKey`, dropping the last team's. */
 function useTeam(teamKey: string): void {
-  if (teamKey === cachedTeam) return;
+  if (teamKey === cachedTeam && profileVersion() === cachedProfile) return;
   trialCache = new Map();
   scoreCache = new Map();
   bases = new Map();
   cachedTeam = teamKey;
+  cachedProfile = profileVersion();
 }
 
 /** Member `i`'s main stats ranked the way an open box ranks them on `picks` (`rowPicks()`), best
