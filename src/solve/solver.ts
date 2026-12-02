@@ -639,6 +639,7 @@ export function costBuild(m: Member, cost: TeamCost, holds: boolean): { sequence
  * and a repair after it fixes one member at a time, so the whole space is walked instead.
  */
 export function optimizeTeam(teamKey: string, members: Member[], filters: Filters): Pick[] | null {
+  useTeam(teamKey); // Wuthering Tools+: a direct call reads no other team's, or other profile's, runs
   const one = grantToOne(filters.cost);
   /** Whether every member can fill their Energy bar on `trial` — one member's set can be what funds
    *  another's Liberation, so a build is judged whole. */
@@ -911,8 +912,7 @@ function useTeam(teamKey: string): void {
   trialCache = new Map();
   scoreCache = new Map();
   bases = new Map();
-  cachedTeam = teamKey;
-  cachedProfile = profileVersion();
+  [cachedTeam, cachedProfile] = [teamKey, profileVersion()];
 }
 
 /** Member `i`'s main stats ranked the way an open box ranks them on `picks` (`rowPicks()`), best
