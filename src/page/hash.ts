@@ -24,7 +24,7 @@ const SUBS_CODE: Record<SubsMode, string> = { standard: "", high: "h", mine: "m"
 const COST_CODE: Record<TeamCost, string> = {
   s0r0: "r0", s0r1mdps: "r1m", s0r1: "r1",
   s2r1mdps: "s2m", s3r1mdps: "s3m", s6r1mdps: "s6m", s6r1mdps_s2r1: "s6ms2", s6r5mdps: "s6r5m", s6r5: "s6r5",
-  mine: "mine",
+  s6r5mdps_s2r1: "s6r5ms2", mine: "mine",
 };
 /** `own=0`: list teams with a resonator the account lacks too (`mine` only; see `teamWanted`). */
 const OWNED_PARAM = "own";

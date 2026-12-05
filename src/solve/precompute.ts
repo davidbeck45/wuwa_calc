@@ -10,6 +10,8 @@
  *
  *     npm run build && npm run precompute
  *     npm run precompute -- repack     (the files already there, written again in the packed format: nothing solved)
+ *     npm run precompute -- only s6r5mdps_s2r1   (Wuthering Tools+: those Team Costs alone, with and without the
+ *         Matrix, written beside the files already there and added to their index; nothing else is solved or moved)
  */
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -47,6 +49,17 @@ const STATES: Record<string, Partial<Filters>> = Object.fromEntries(TEAM_COSTS.f
 
 const filtersFor = (state: string): Filters => ({ ...defaultFilters(), ...STATES[state] });
 
+/** Wuthering Tools+: `only <cost> …` solves those Team Costs alone and adds them to the shipped files, so a cost
+ *  the fork adds ships beside his own solves without solving them again. A cost names no other cost's keys
+ *  (`bestKey` carries it), so nothing written before is touched. Every state otherwise. */
+const ONLY = process.argv[2] === "only" ? process.argv.slice(3) : null;
+if (isMainThread && ONLY) {
+  const unknown = ONLY.filter((c) => !Object.values(STATES).some((f) => f.cost === c));
+  if (!ONLY.length || unknown.length)
+    throw new Error(`only: not a shipped Team Cost: ${unknown.join(", ") || "(none named)"}`);
+}
+const SHIPPED = Object.keys(STATES).filter((s) => !ONLY || ONLY.includes(STATES[s]!.cost!));
+
 /** One team's states, solved back to back on one worker so they share its runs (`solveTeam`'s cache). */
 interface Task { key: string; states: string[] }
 interface Done { key: string; solved: [string, Solved][] }
@@ -78,8 +91,8 @@ if (isMainThread && process.argv[2] === "repack") {
 
   const keys = ALL_TEAMS.map((_, i) => teamKey(i));
   const membersOf = new Map(keys.map((key) => [key, teamFromKey(key)]));
-  const solves = new Map(Object.keys(STATES).map((s) => [s, new Map<string, Solved>()]));
-  const picks = new Map(Object.keys(STATES).map((s) => [s, new Map<string, Pick[]>()]));
+  const solves = new Map(SHIPPED.map((s) => [s, new Map<string, Solved>()]));
+  const picks = new Map(SHIPPED.map((s) => [s, new Map<string, Pick[]>()]));
   const rows: Record<string, number> = {};
   // every shipped row that threw, by error message: team and state each
   const errored = new Map<string, string[]>();
@@ -88,7 +101,7 @@ if (isMainThread && process.argv[2] === "repack") {
   const owner = new Map<string, string>();
   const needs = new Map<string, Set<string>>();
   const tasks = new Map<string, Task>();
-  for (const state of Object.keys(STATES)) {
+  for (const state of SHIPPED) {
     const f = filtersFor(state);
     const files = new Set<string>();
     for (const key of keys) {
@@ -110,7 +123,7 @@ if (isMainThread && process.argv[2] === "repack") {
   }
   const queue = [...tasks.values()];
   const count = queue.reduce((n, t) => n + t.states.length, 0);
-  const repeats = keys.length * Object.keys(STATES).length - count;
+  const repeats = keys.length * SHIPPED.length - count;
 
   const started = Date.now();
   let next = 0, done = 0;
@@ -155,11 +168,13 @@ if (isMainThread && process.argv[2] === "repack") {
 
   // keyed by filter signature, the same string the page looks up; rebuilt from scratch each run
   const dir = new URL("../../solves/", import.meta.url);
-  rmSync(dir, { recursive: true, force: true });
+  // `only`: the index and every file already there stay, the named states' entries added (or replaced)
+  if (!ONLY) rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const index: { stamp: string; states: Record<string, string[]> } = { stamp, states: {} };
+  const index: { stamp: string; states: Record<string, string[]> } = ONLY
+    ? JSON.parse(readFileSync(new URL("index.json", dir), "utf8")) : { stamp, states: {} };
   const sizes: [string, number][] = [];
-  for (const state of Object.keys(STATES)) {
+  for (const state of SHIPPED) {
     const file = `${state}.json`;
     index.states[filterSignature(filtersFor(state))] = [...needs.get(state)!].map((s) => `${s}.json`);
     const path = new URL(file, dir);

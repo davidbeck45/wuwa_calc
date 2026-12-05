@@ -62,8 +62,8 @@ export const AXES: Axis[] = ["weapons", "echoes", "mainstats", "sequences", "ref
  *  `mine` (Wuthering Tools+) runs every member at what one player's account holds — the chain
  *  level, weapon and rank registered through `setAccountState()`; a resonator the account lacks
  *  runs as `s0r1`. Never shipped (precompute.ts skips it): it is one player's, solved in-page. */
-export const TEAM_COSTS = ["s0r0", "s0r1mdps", "s0r1",
-  "s2r1mdps", "s3r1mdps", "s6r1mdps", "s6r1mdps_s2r1", "s6r5mdps", "s6r5", "mine"] as const;
+export const TEAM_COSTS = ["s0r0", "s0r1mdps", "s0r1", // s6r5mdps_s2r1 is the fork's too (Wuthering Tools+)
+  "s2r1mdps", "s3r1mdps", "s6r1mdps", "s6r1mdps_s2r1", "s6r5mdps", "s6r5mdps_s2r1", "s6r5", "mine"] as const;
 export type TeamCost = typeof TEAM_COSTS[number];
 
 export interface Filters {
