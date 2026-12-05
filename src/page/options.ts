@@ -47,6 +47,7 @@ const COST_HELP = [
   "s2r1 / s3r1 / s6r1 mdps: the main DPS at that sequence, everyone else S0R1.",
   "s6r1 mdps +s2r1 supports: the main DPS at S6R1, everyone else S2R1.",
   "s6r5 mdps +s0r1 supports: the main DPS at S6R5, everyone else S0R1.",
+  "s6r5 mdps +s2r1 supports (Wuthering Tools+): the main DPS at S6R5, everyone else S2R1.",
   "s6r5 team: everyone S6R5.",
 ];
 /** The `mine` cost's own line, listed while an account is registered (Wuthering Tools+). */
@@ -59,7 +60,8 @@ const COST_LABEL: [TeamCost, string][] = [
   ["s0r0", "s0r0 team"], ["s0r1mdps", "s0r1 mdps +r0 supports"], ["s0r1", "s0r1 team"],
   ["s2r1mdps", "s2r1 mdps +r1 supports"], ["s3r1mdps", "s3r1 mdps +r1 supports"],
     ["s6r1mdps", "s6r1 mdps +r1 supports"],
-  ["s6r1mdps_s2r1", "s6r1 mdps +s2r1 supports"], ["s6r5mdps", "s6r5 mdps +s0r1 supports"], ["s6r5", "s6r5 team"],
+  ["s6r1mdps_s2r1", "s6r1 mdps +s2r1 supports"], ["s6r5mdps", "s6r5 mdps +s0r1 supports"],
+  ["s6r5mdps_s2r1", "s6r5 mdps +s2r1 supports"], ["s6r5", "s6r5 team"],
 ];
 
 /** A two-way switch: `attr`'s two values, the one `on` lit (`data-<attr>` on each half). */
