@@ -16,7 +16,7 @@ import { runRotations } from "../engine/play/fight.js";
 import type { FightError } from "../engine/play/fight.js";
 import type { ActionField } from "../engine/def/field.js";
 import { TUNE_BREAK_ENEMY, placeBreaks } from "../resonators/tunebreak.js";
-import { breakPlan } from "./breakplan.js";
+import { breakPlan, forgetPlans } from "./breakplan.js";
 import { profileEnemyGear, profileTeamGear, profileVersion } from "../shared/profile.js";
 import { erRollValue } from "../echoes/substats.js";
 import type { Spread } from "../echoes/substats.js";
@@ -410,12 +410,14 @@ const needKey = (teamKey: string, combo: Combo[]): string => `${teamKey}|${combo
 let ER_PRIOR = new WeakMap<Loadout, Map<string, number>>();
 
 /** Wuthering Tools+ (fork `plus`): an enemy profile's team gear can carry ER, a buff that moves every need above,
- *  so a new profile starts them over (shared/profile.ts `profileVersion`); never while no profile is ever set. */
+ *  so a new profile starts them over (shared/profile.ts `profileVersion`); never while no profile is ever set.
+ *  The Tune Break placements (breakplan.ts) were searched on the old profile's fight: they start over too. */
 let erProfile = 0;
 function erCachesFresh(): void {
   if (profileVersion() === erProfile) return;
   erProfile = profileVersion();
   ER_LAST.clear(); ER_SEEN.clear(); ER_NEED_AT.clear(); ER_PRIOR = new WeakMap();
+  forgetPlans();
 }
 
 /** Per loadout, the constant ER a combo's own gear adds up to, by combo and then ER rolls — the same

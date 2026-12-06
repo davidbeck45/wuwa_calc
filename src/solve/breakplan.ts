@@ -10,6 +10,9 @@ export type Fight = (teamKey: string, members: Member[], combo: Combo[]) => Team
 
 /** Each team and chain levels' placement, null where nothing is placed. */
 const PLANS = new Map<string, readonly number[] | null>();
+/** Wuthering Tools+ (fork `plus`): a new enemy profile moves the fight a placement was searched on (teamrun.ts
+ *  `erCachesFresh`), so the plans start over with it. */
+export function forgetPlans(): void { PLANS.clear(); }
 /** The holds a search's own runs play, in place of the team's placement. */
 let trying: readonly number[] | null = null;
 
