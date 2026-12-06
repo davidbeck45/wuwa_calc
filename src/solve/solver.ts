@@ -59,9 +59,8 @@ export const AXES: Axis[] = ["weapons", "echoes", "mainstats", "sequences", "ref
  *  carries `mdps` (never a support's, however much the team would gain), everyone's where it
  *  doesn't; a trailing `_sNrN` is what everyone else gets (S0R1 without one). Rovers and 4* are
  *  S6 on standard/4* weapons throughout.
- *  `mine` (Wuthering Tools+) runs every member at what one player's account holds — the chain
- *  level, weapon and rank registered through `setAccountState()`; a resonator the account lacks
- *  runs as `s0r1`. Never shipped (precompute.ts skips it): it is one player's, solved in-page. */
+ *  `mine` (Wuthering Tools+) runs every member at one player's account (`setAccountState()`), one it
+ *  lacks as `s0r1`. Never shipped (precompute.ts skips it): it is one player's, solved in-page. */
 export const TEAM_COSTS = ["s0r0", "s0r1mdps", "s0r1", // s6r5mdps_s2r1 is the fork's too (Wuthering Tools+)
   "s2r1mdps", "s3r1mdps", "s6r1mdps", "s6r1mdps_s2r1", "s6r5mdps", "s6r5mdps_s2r1", "s6r5", "mine"] as const;
 export type TeamCost = typeof TEAM_COSTS[number];
@@ -197,8 +196,7 @@ export const picksKey = (teamKey: string, members: Member[], filters: Filters): 
 
 /** Indices into a loadout's gear lists plus chain level, rank (into `Loadout.refinements[weapon]`),
  *  matrix and substat spread. Only weapon/echo/mainstat are ever searched.
- *  `mySubs` is the "My build" substat row (a spread registered through `setMySubstat()`); optional
- *  because shipped solves predate it and read as false. */
+ *  `mySubs`: the "My build" row (`setMySubstat()`); optional, as shipped solves predate it (read as false). */
 export interface Pick { weapon: number; echo: number; mainstat: number; sequence: number; refine: number;
   matrix: boolean; highSubs: boolean; mySubs?: boolean; }
 
@@ -242,9 +240,8 @@ function echoGroup(l: Loadout, echo: number): number {
   return groups[echo]!;
 }
 
-/** Register (or clear, with null) a player's own substat spread on every loadout of a resonator —
- *  the "My build" row a Substats compare then offers. `key` tells one build from the next in row
- *  keys. Returns how many loadouts took it. Both the page and its solver workers must be told. */
+/** Register (or clear, with null) a player's own spread on every loadout of a resonator: the "My build" row. `key`
+ *  tells one build from the next in row keys. Returns the loadouts that took it; tell the page and its workers. */
 export function setMySubstat(resonator: string, piece: Spread | null, key = ""): number {
   let n = 0;
   for (const team of ALL_TEAMS) for (const l of team.loadouts) {
@@ -263,8 +260,7 @@ export function setMySubstat(resonator: string, piece: Spread | null, key = ""):
  *  most from (`optimizeTeam` hands it out the way it hands out the one signature). */
 const costGrant = (cost: TeamCost, holds: boolean, m?: Member): { sequence: number; refine: number } => {
   if (cost === "mine") {
-    // the player's own: their chain level, and their weapon's rank where they wear one (a resonator
-    // with no weapon set, or one the account lacks, reads as `s0r1`)
+    // the player's chain level, and their weapon's rank where they wear one (none set, or not owned: `s0r1`)
     const a = m ? accountOf(m) : undefined;
     return a?.owned ? { sequence: a.sequence, refine: a.weapon ? Math.max(0, a.refine - 1) : 0 }
       : { sequence: 0, refine: 0 };
@@ -342,9 +338,8 @@ export function weaponOptions(m: Member, filters: Filters, sig: boolean): number
   return [sig ? 0 : standardWeapon(l)];
 }
 
-/** `mine`: the weapon the player wears, where the loadout lists it. No weapon set, or a resonator
- *  the account lacks, reads as `s0r1` (the signature at R1); a worn weapon the loadout never lists
- *  runs the best standard — open the Weapons compare beside it to see what the listed ones do. */
+/** `mine`: the weapon the player wears, where the loadout lists it; none set, or not owned, reads as `s0r1`. A worn
+ *  weapon the loadout never lists runs the best standard (open the Weapons compare to see the listed ones). */
 export function accountWeapon(m: Member): number {
   const a = accountOf(m);
   const l = m.loadout;
@@ -745,13 +740,11 @@ function buildsOf(m: Member, members: Member[], home: Pick, f: Filters, sig: boo
   const l = m.loadout;
   const weapons = axisOpen(m, f, "weapons") ? weaponOptions(m, f, sig) : [home.weapon];
   const mode = subsMode(f);
-  // an open Substats compare runs the standard spread, the high-investment one, and the player's own
-  // when one was registered (the "My build" row)
-  // (`mySubs` is written only where true: a shipped solve's picks have to pack and unpack to the same text)
+  // an open Substats compare runs the standard spread, High Invest and a registered "My build" (`mySubs` is
+  // written only where true: a shipped solve's picks have to pack and unpack to the same text)
   const subs: { highSubs: boolean; mySubs?: true }[] = axisOpen(m, f, "substats")
     ? [{ highSubs: false }, { highSubs: true }, ...(l.mySubstat ? [{ highSubs: false, mySubs: true as const }] : [])]
-    // a shut box runs the spread mode: High Invest for everyone, the player's own build where one is
-    // registered (ChemX32 where none is), or the build's own pick
+    // a shut box runs the spread mode: High Invest, a registered My build (else ChemX32), or the pick's own spread
     : mode === "high" ? [{ highSubs: true }]
       : mode === "mine" && l.mySubstat ? [{ highSubs: false, mySubs: true }]
         : [home.mySubs ? { highSubs: home.highSubs, mySubs: true } : { highSubs: home.highSubs }];
