@@ -958,7 +958,8 @@ export function solveTeam(
       // a combo key reads `weapon.echo.mainstat.sN.rN`, then `.m` / `.h`
       const k = threw?.[i]?.key.split(".");
       if (k) return { weapon: +k[0]!, echo: +k[1]!, mainstat: +k[2]!, sequence: +k[3]!.slice(1),
-        refine: +k[4]!.slice(1), matrix: matrixOn(m, filters), highSubs: threw![i]!.highSubs };
+        refine: +k[4]!.slice(1), matrix: matrixOn(m, filters), highSubs: threw![i]!.highSubs,
+        ...(threw![i]!.mySubs ? { mySubs: true } : {}) }; // Wuthering Tools+: and its "My build" spread
       const own = costBuild(m, filters.cost, !grantToOne(filters.cost) || holder === i)!;
       // written in a Pick's own key order, so the row packs and unpacks to the same text (shipped.ts)
       return fitPick(m.loadout, { weapon: own.weapon, echo: echoPicks(m, members)[0] ?? 0, mainstat: 0,
