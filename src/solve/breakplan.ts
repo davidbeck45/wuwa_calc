@@ -40,7 +40,8 @@ function referenceCombo(members: Member[], combo: Combo[]): Combo[] {
     const mainstat = Math.max(0, l.mainstats.findIndex((_, k) => l.fits(echo, k)));
     const key = `ref.e${echo}.s${c.sequence}${c.matrix ? ".m" : ""}`;
     return { ...c, weapon: l.refinements[0]![0]!, echo: l.echoLoadouts[echo]!, mainstat: l.mainstats[mainstat]!,
-      highSubs: false, key, build: key, group: key };
+      // Wuthering Tools+ (fork `plus`): nor a "My build" spread, which the key does not name either
+      highSubs: false, mySubs: false, key, build: key, group: key };
   });
 }
 
