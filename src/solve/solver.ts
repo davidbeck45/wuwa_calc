@@ -633,7 +633,8 @@ export function costBuild(m: Member, cost: TeamCost, holds: boolean): { sequence
   const held = !grantToOne(cost) || holds;
   const sequence = costLevel(m, cost, held);
   if (sequence === null) return null;
-  const weapon = sigForAll(cost) || (cost === "s0r1mdps" && held) ? 0 : standardWeapon(m.loadout);
+  const weapon = cost === "mine" ? accountWeapon(m) // Wuthering Tools+: the account's, as weaponOptions() runs it
+    : sigForAll(cost) || (cost === "s0r1mdps" && held) ? 0 : standardWeapon(m.loadout);
   return { sequence, weapon, refine: costRefine(m, weapon, cost, held) };
 }
 
