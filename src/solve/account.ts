@@ -4,7 +4,8 @@
  * under the 1,000-line rule.
  */
 import { Rarity } from "../engine/def/stats.js";
-import type { Member, TeamCost, Filters } from "./solver.js";
+import type { Member, TeamCost, Filters, Pick } from "./solver.js";
+import type { Loadout } from "../engine/def/loadout.js";
 
 /** One player's account (Wuthering Tools+), by resonator name: what the `mine` cost runs them at.
  *  `weapon` is the worn weapon's base name (matched against the loadout's own list with spaces and
@@ -46,3 +47,43 @@ export const normWeapon = (name: string): string => name.toLowerCase().replace(/
 export const SUBS_MODES = ["standard", "high", "mine"] as const;
 export type SubsMode = typeof SUBS_MODES[number];
 export const subsMode = (f: Filters): SubsMode => f.subs ?? "standard";
+
+/** `mine` (moved here from solver.ts, the same code): the player's chain level, and their weapon's rank where they
+ *  wear one (none set, or not owned: `s0r1`). What solver.ts's `costGrant` hands a member under `mine`. */
+export const mineGrant = (m?: Member): { sequence: number; refine: number } => {
+  const a = m ? accountOf(m) : undefined;
+  return a?.owned ? { sequence: a.sequence, refine: a.weapon ? Math.max(0, a.refine - 1) : 0 }
+    : { sequence: 0, refine: 0 };
+};
+/** `mine`: where the weapon the player wears sits in the loadout's list, -1 where the list never names it (the member
+ *  runs the best standard, solver.ts `accountWeapon`), null where none is set or the resonator is not owned. The
+ *  name is matched as solver.ts `weaponBase` reads it (the ` R1` to ` R5` of a pinned rank dropped). */
+export const wornAt = (m: Member): number | null => {
+  const a = accountOf(m);
+  if (!a?.owned || !a.weapon) return null;
+  const want = normWeapon(a.weapon);
+  return m.loadout.weapons.findIndex((w) => normWeapon(w.name.replace(/ R\d$/, "")) === want);
+};
+/** Whether a `mine` member runs a stand-in for the weapon the player actually wears. */
+export const weaponApproximated = (m: Member): boolean => {
+  const i = wornAt(m);
+  if (i === null) return false;
+  // listed, but not at the player's rank (a pinned R5 entry run for an R1 weapon), is a stand-in too; the rank index
+  // is solver.ts `costRefine(m, i, "mine", true)`, the grant capped by the ranks the entry lists
+  if (i < 0) return true;
+  const ranks = m.loadout.refinements[i]!;
+  return !ranks[Math.min(mineGrant(m).refine, ranks.length - 1)]!.name.endsWith(` R${accountOf(m)!.refine}`);
+};
+
+/** The spreads a member's rows run in buildsOf() (moved here from solver.ts, the same code; `open`: their Substats
+ *  box is open). An open compare runs the standard spread, High Invest and a registered "My build" (`mySubs` is
+ *  written only where true: a shipped solve's picks have to pack and unpack to the same text); a shut box runs the
+ *  spread mode: High Invest, a registered My build (else ChemX32), or the pick's own spread. */
+export function spreadsOf(l: Loadout, f: Filters, home: Pick, open: boolean): { highSubs: boolean; mySubs?: true }[] {
+  const mode = subsMode(f);
+  return open
+    ? [{ highSubs: false }, { highSubs: true }, ...(l.mySubstat ? [{ highSubs: false, mySubs: true as const }] : [])]
+    : mode === "high" ? [{ highSubs: true }]
+      : mode === "mine" && l.mySubstat ? [{ highSubs: false, mySubs: true }]
+        : [home.mySubs ? { highSubs: home.highSubs, mySubs: true } : { highSubs: home.highSubs }];
+}

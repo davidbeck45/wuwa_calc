@@ -15,11 +15,11 @@ import { teamAt, ALL_TEAMS } from "../resonators/teams.js";
 import { critLineOf, erFallback, erThrees, Mainstat } from "../echoes/mainstats.js";
 import type { MainstatBuild } from "../echoes/mainstats.js";
 import type { Spread } from "../echoes/substats.js";
-import { accountOf, costTag, normWeapon, subsMode } from "./account.js";
+import { costTag, mineGrant, spreadsOf, subsMode, wornAt } from "./account.js";
 import type { SubsMode } from "./account.js";
 import { profileVersion } from "../shared/profile.js"; // Wuthering Tools+: a new enemy profile empties useTeam's caches
 // Wuthering Tools+: the account and spread-mode names live in account.ts (this file's line budget), read from here
-export { setAccountState, hasAccountState, accountOf, costTag, normWeapon, SUBS_MODES, subsMode } from "./account.js";
+export { setAccountState, hasAccountState, accountOf, costTag, normWeapon, SUBS_MODES, subsMode, weaponApproximated } from "./account.js";
 export type { AccountEntry, SubsMode } from "./account.js";
 
 export interface Member {
@@ -259,12 +259,7 @@ export function setMySubstat(resonator: string, piece: Spread | null, key = ""):
  *  this member is the one getting it — an `mdps` mode lifts exactly one, whichever the team gains
  *  most from (`optimizeTeam` hands it out the way it hands out the one signature). */
 const costGrant = (cost: TeamCost, holds: boolean, m?: Member): { sequence: number; refine: number } => {
-  if (cost === "mine") {
-    // the player's chain level, and their weapon's rank where they wear one (none set, or not owned: `s0r1`)
-    const a = m ? accountOf(m) : undefined;
-    return a?.owned ? { sequence: a.sequence, refine: a.weapon ? Math.max(0, a.refine - 1) : 0 }
-      : { sequence: 0, refine: 0 };
-  }
+  if (cost === "mine") return mineGrant(m); // Wuthering Tools+: the player's own (account.ts)
   const [, sequence, rank, mdps, rest = "0", restRank = "1"] = /^s(\d)r(\d)(mdps)?(?:_s(\d)r(\d))?$/.exec(cost)!;
   return mdps && !holds ? { sequence: +rest, refine: Math.max(0, +restRank - 1) } : { sequence: +sequence!,
     refine: Math.max(0, +rank! - 1) };
@@ -341,22 +336,9 @@ export function weaponOptions(m: Member, filters: Filters, sig: boolean): number
 /** `mine`: the weapon the player wears, where the loadout lists it; none set, or not owned, reads as `s0r1`. A worn
  *  weapon the loadout never lists runs the best standard (open the Weapons compare to see the listed ones). */
 export function accountWeapon(m: Member): number {
-  const a = accountOf(m);
-  const l = m.loadout;
-  if (!a?.owned || !a.weapon) return 0;
-  const want = normWeapon(a.weapon);
-  const i = l.weapons.findIndex((w) => normWeapon(weaponBase(w)) === want);
-  return i >= 0 ? i : standardWeapon(l);
+  const i = wornAt(m);
+  return i === null ? 0 : i >= 0 ? i : standardWeapon(m.loadout);
 }
-/** Whether a `mine` member runs a stand-in for the weapon the player actually wears. */
-export const weaponApproximated = (m: Member): boolean => {
-  const a = accountOf(m);
-  if (!a?.owned || !a.weapon) return false;
-  const want = normWeapon(a.weapon), l = m.loadout;
-  const i = l.weapons.findIndex((w) => normWeapon(weaponBase(w)) === want);
-  // listed, but not at the player's rank (a pinned R5 entry run for an R1 weapon), is a stand-in too
-  return i < 0 || !l.refinements[i]![costRefine(m, i, "mine", true)]!.name.endsWith(` R${a.refine}`);
-};
 
 /** Whether every limited resonator wears their signature: `s0r0` gives nobody one and `s0r1mdps`
  *  hands out exactly one, so only those two search on standards. */
@@ -760,15 +742,7 @@ function cartesian<T>(lists: T[][]): T[][] {
 function buildsOf(m: Member, members: Member[], home: Pick, f: Filters, sig: boolean): Pick[] {
   const l = m.loadout;
   const weapons = axisOpen(m, f, "weapons") ? weaponOptions(m, f, sig) : [home.weapon];
-  const mode = subsMode(f);
-  // an open Substats compare runs the standard spread, High Invest and a registered "My build" (`mySubs` is
-  // written only where true: a shipped solve's picks have to pack and unpack to the same text)
-  const subs: { highSubs: boolean; mySubs?: true }[] = axisOpen(m, f, "substats")
-    ? [{ highSubs: false }, { highSubs: true }, ...(l.mySubstat ? [{ highSubs: false, mySubs: true as const }] : [])]
-    // a shut box runs the spread mode: High Invest, a registered My build (else ChemX32), or the pick's own spread
-    : mode === "high" ? [{ highSubs: true }]
-      : mode === "mine" && l.mySubstat ? [{ highSubs: false, mySubs: true }]
-        : [home.mySubs ? { highSubs: home.highSubs, mySubs: true } : { highSubs: home.highSubs }];
+  const subs = spreadsOf(l, f, home, axisOpen(m, f, "substats")); // Wuthering Tools+: account.ts
   const { mySubs: _own, ...base } = home;
   // a shut box runs the level the build settled on — a `mdps` cost lifted one member and the search
   // is where that answer lives, so it is read back off the picks rather than derived again
